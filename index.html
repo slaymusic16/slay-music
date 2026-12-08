@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>The Slay Music Corp</title>
+  <meta name="description" content="Ad-free Zune-inspired music player for The Slay Music Corp — We Love You Ravi!" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #08080a;
+      --surface: #121216;
+      --surface-2: #1a1a20;
+      --text: #f5f5f7;
+      --text-muted: rgba(245, 245, 247, 0.58);
+      --text-dim: rgba(245, 245, 247, 0.36);
+      --accent: #ec008c;
+      --accent-rgb: 236, 0, 140;
+      --metro-ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --metro-exit: cubic-bezier(0.7, 0, 0.84, 0);
+      --tile-gap: 10px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Roboto", "Helvetica Neue", sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ambient Zune/Metro backlight */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 85% 8%, rgba(var(--accent-rgb), 0.16) 0%, transparent 48%),
+        radial-gradient(circle at 12% 88%, rgba(var(--accent-rgb), 0.10) 0%, transparent 50%);
+      transition: background 0.45s var(--metro-ease);
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      overflow: hidden;
+      perspective: 1200px;
+    }
+
+    /* Views */
+    .view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      will-change: transform, opacity;
+      transition:
+        transform 0.52s var(--metro-ease),
+        opacity 0.42s var(--metro-ease);
+      transform-style: preserve-3d;
+    }
+
+    /* Start Screen */
+    .start-view {
+      padding-top: calc(18px + var(--safe-top));
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+      pointer-events: auto;
+    }
+
+    .start-view.is-hidden {
+      opacity: 0;
+      transform: translate3d(-42px, 0, -60px) scale(0.92);
+      pointer-events: none;
+    }
+
+    .start-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 6px 20px 14px;
+      flex-shrink: 0;
+    }
+
+    .brand-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      transition: color 0.3s ease;
+    }
+
+    .brand-title {
+      font-size: clamp(26px, 6.2vw, 36px);
+      font-weight: 200;
+      letter-spacing: -0.02em;
+      line-height: 1.08;
+      color: var(--text);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .metro-icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition:
+        transform 0.2s var(--metro-ease),
+        border-color 0.25s ease,
+        background-color 0.25s ease;
+    }
+
+    .metro-icon-btn:hover {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.14);
+    }
+
+    .metro-icon-btn:active {
+      transform: scale(0.9);
+    }
+
+    .metro-icon-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Scrollable Tile Grid */
+    .tile-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 6px 20px calc(96px + var(--safe-bottom));
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .tile-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--tile-gap);
+      perspective: 1000px;
+    }
+
+    @media (min-width: 560px) {
+      .tile-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+
+    .metro-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: var(--surface);
+      overflow: hidden;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transform-style: preserve-3d;
+      will-change: transform, opacity;
+      opacity: 0;
+      transform: translate3d(0, 32px, -70px) rotateX(12deg) scale(0.92);
+      transition:
+        transform 0.18s var(--metro-ease),
+        border-color 0.25s ease,
+        box-shadow 0.25s ease;
+    }
+
+    .metro-tile.is-entered {
+      animation: win8TileIn 0.62s var(--metro-ease) forwards;
+      animation-delay: var(--stagger, 0ms);
+    }
+
+    @keyframes win8TileIn {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 34px, -70px) rotateX(12deg) scale(0.92);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+      }
+    }
+
+    .metro-tile.is-active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 10px 28px rgba(var(--accent-rgb), 0.24);
+    }
+
+    .metro-tile.is-pressed {
+      transition: transform 0.08s ease-out;
+    }
+
+    .tile-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.45s var(--metro-ease), filter 0.35s ease;
+    }
+
+    .metro-tile:hover .tile-img {
+      transform: scale(1.04);
+    }
+
+    .tile-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 0.86) 0%,
+        rgba(0, 0, 0, 0.34) 42%,
+        rgba(0, 0, 0, 0.05) 100%
+      );
+      pointer-events: none;
+    }
+
+    .tile-accent-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.35s var(--metro-ease);
+    }
+
+    .metro-tile.is-active .tile-accent-bar {
+      transform: scaleX(1);
+    }
+
+    .tile-footer {
+      position: absolute;
+      left: 11px;
+      right: 11px;
+      bottom: 10px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .tile-title {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.22;
+      color: #ffffff;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Live equalizer indicator inside active tile */
+    .eq-bars {
+      display: none;
+      align-items: flex-end;
+      gap: 2px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .metro-tile.is-active .eq-bars {
+      display: flex;
+    }
+
+    .eq-bar {
+      width: 3px;
+      background: var(--accent);
+      height: 4px;
+      border-radius: 1px;
+    }
+
+    .metro-tile.is-playing .eq-bar:nth-child(1) {
+      animation: eqPulse 0.7s ease-in-out infinite alternate;
+    }
+    .metro-tile.is-playing .eq-bar:nth-child(2) {
+      animation: eqPulse 0.52s ease-in-out 0.15s infinite alternate;
+    }
+    .metro-tile.is-playing .eq-bar:nth-child(3) {
+      animation: eqPulse 0.64s ease-in-out 0.3s infinite alternate;
+    }
+
+    @keyframes eqPulse {
+      from { height: 4px; }
+      to { height: 14px; }
+    }
+
+    /* Mini Now-Playing Dock on Start Screen */
+    .mini-dock {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: calc(14px + var(--safe-bottom));
+      background: rgba(18, 18, 22, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px 8px 8px;
+      cursor: pointer;
+      z-index: 10;
+      transform: translate3d(0, 120%, 0);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.42s var(--metro-ease), opacity 0.3s ease;
+    }
+
+    .mini-dock.is-visible {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .mini-progress-line {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 2px;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.15s linear;
+    }
+
+    .mini-art {
+      width: 44px;
+      height: 44px;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .mini-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .mini-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mini-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.24);
+      background: transparent;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s var(--metro-ease), border-color 0.2s ease;
+    }
+
+    .mini-btn:active {
+      transform: scale(0.88);
+    }
+
+    .mini-btn svg {
+      width: 15px;
+      height: 15px;
+      fill: currentColor;
+    }
+
+    /* Player View */
+    .player-view {
+      padding: calc(16px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
+      opacity: 0;
+      transform: translate3d(60px, 0, -40px) scale(1.03);
+      pointer-events: none;
+    }
+
+    .player-view.is-active {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+      pointer-events: auto;
+    }
+
+    .player-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      flex-shrink: 0;
+    }
+
+    .player-topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .player-label {
+      font-size: 19px;
+      font-weight: 300;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .player-track-count {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    /* Swipeable Album Art Stage */
+    .art-stage {
+      position: relative;
+      flex: 1;
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: pan-y;
+      overflow: visible;
+    }
+
+    .art-glow {
+      position: absolute;
+      width: min(74vw, 320px);
+      height: min(74vw, 320px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(var(--accent-rgb), 0.34) 0%, transparent 70%);
+      filter: blur(28px);
+      pointer-events: none;
+      transition: transform 0.6s var(--metro-ease), opacity 0.4s ease;
+    }
+
+    .art-glow.is-playing {
+      transform: scale(1.08);
+      opacity: 0.95;
+    }
+
+    .art-card-wrap {
+      position: relative;
+      width: min(78vw, 350px);
+      max-height: 44vh;
+      aspect-ratio: 1 / 1;
+      will-change: transform, opacity;
+      cursor: grab;
+    }
+
+    .art-card-wrap:active {
+      cursor: grabbing;
+    }
+
+    .art-card {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      display: block;
+      transition: transform 0.4s var(--metro-ease);
+    }
+
+    .swipe-hint {
+      position: absolute;
+      bottom: -24px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Track Metadata */
+    .player-meta {
+      margin-top: 26px;
+      margin-bottom: 16px;
+      flex-shrink: 0;
+    }
+
+    .player-title {
+      font-size: clamp(24px, 6vw, 30px);
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--text);
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .player-artist {
+      font-size: 14px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .player-artist span {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Metro Scrubber */
+    .scrubber-wrap {
+      flex-shrink: 0;
+      margin-bottom: 18px;
+    }
+
+    .scrubber-track {
+      position: relative;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .scrubber-rail {
+      position: relative;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: visible;
+    }
+
+    .scrubber-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: var(--accent);
+      transition: background-color 0.25s ease;
+    }
+
+    .scrubber-thumb {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      width: 14px;
+      height: 14px;
+      background: #ffffff;
+      border: 2.5px solid var(--accent);
+      transform: translate(-50%, -50%) scale(1);
+      transition: transform 0.15s var(--metro-ease), border-color 0.25s ease;
+    }
+
+    .scrubber-track.is-dragging .scrubber-thumb {
+      transform: translate(-50%, -50%) scale(1.35);
+    }
+
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Transport Controls */
+    .transport-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+      padding: 4px 0 8px;
+    }
+
+    .mode-btn {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: color 0.2s ease, background-color 0.2s ease, transform 0.15s var(--metro-ease);
+    }
+
+    .mode-btn:active {
+      transform: scale(0.88);
+    }
+
+    .mode-btn.is-on {
+      color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.14);
+      border-color: rgba(var(--accent-rgb), 0.35);
+    }
+
+    .mode-btn svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .repeat-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--accent);
+      display: none;
+    }
+
+    .mode-btn.is-repeat-one .repeat-badge {
+      display: block;
+    }
+
+    .transport-main {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .metro-transport-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.72);
+      background: transparent;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition:
+        transform 0.16s var(--metro-ease),
+        border-color 0.2s ease,
+        background-color 0.2s ease;
+    }
+
+    .metro-transport-btn:hover {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.12);
+    }
+
+    .metro-transport-btn:active {
+      transform: scale(0.9);
+    }
+
+    .metro-transport-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    .metro-play-btn {
+      width: 68px;
+      height: 68px;
+      border-width: 2.5px;
+      border-color: #ffffff;
+    }
+
+    .metro-play-btn svg {
+      width: 26px;
+      height: 26px;
+    }
+
+    /* Windows 8 style quick track strip */
+    .track-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 12px 0 2px;
+      margin-top: 4px;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+
+    .track-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .strip-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px 5px 5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      font-size: 12px;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease, transform 0.15s var(--metro-ease);
+    }
+
+    .strip-chip:active {
+      transform: scale(0.95);
+    }
+
+    .strip-chip.is-active {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.16);
+      color: var(--text);
+    }
+
+    .strip-chip img {
+      width: 24px;
+      height: 24px;
+      object-fit: cover;
+    }
+
+    /* Settings Drawer (Windows 8 Charms / Metro Panel) */
+    .settings-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.62);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 40;
+      transition: opacity 0.3s ease;
+    }
+
+    .settings-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .settings-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(88vw, 360px);
+      background: #101014;
+      border-left: 1px solid rgba(255, 255, 255, 0.12);
+      z-index: 50;
+      padding: calc(22px + var(--safe-top)) 22px calc(24px + var(--safe-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      transform: translate3d(100%, 0, 0);
+      transition: transform 0.42s var(--metro-ease);
+      overflow-y: auto;
+    }
+
+    .settings-panel.is-open {
+      transform: translate3d(0, 0, 0);
+    }
+
+    .settings-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .settings-title {
+      font-size: 28px;
+      font-weight: 200;
+      letter-spacing: -0.02em;
+    }
+
+    .settings-section-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .swatch-btn {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.18s var(--metro-ease), border-color 0.2s ease;
+    }
+
+    .swatch-btn:active {
+      transform: scale(0.9);
+    }
+
+    .swatch-btn.is-selected {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px #000000 inset;
+    }
+
+    .swatch-name {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .custom-color-row {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .custom-color-row input[type="color"] {
+      width: 36px;
+      height: 26px;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+
+    .metro-action-btn {
+      width: 100%;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s var(--metro-ease);
+    }
+
+    .metro-action-btn:hover {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.12);
+    }
+
+    .metro-action-btn:active {
+      transform: scale(0.98);
+    }
+
+    .settings-footer {
+      margin-top: auto;
+      font-size: 12px;
+      color: var(--text-dim);
+      line-height: 1.5;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(26px + var(--safe-bottom));
+      transform: translate3d(-50%, 24px, 0);
+      background: #18181d;
+      border-left: 3px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 60;
+      transition: transform 0.3s var(--metro-ease), opacity 0.25s ease;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    }
+
+    .toast.is-shown {
+      opacity: 1;
+      transform: translate3d(-50%, 0, 0);
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- START SCREEN (Windows 8 / Zune Tile Grid) -->
+    <section id="startView" class="view start-view" aria-label="Song Start Screen">
+      <header class="start-header">
+        <div class="brand-block">
+          <div class="brand-eyebrow">The Slay Music Corp</div>
+          <h1 class="brand-title">start</h1>
+        </div>
+        <div class="header-actions">
+          <button id="replayAnimBtn" class="metro-icon-btn" title="Replay Start animation" aria-label="Replay Start animation">
+            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button id="openSettingsFromStart" class="metro-icon-btn" title="Settings" aria-label="Open Settings">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="tile-scroll">
+        <div id="tileGrid" class="tile-grid"></div>
+      </div>
+
+      <!-- Persistent Mini Dock -->
+      <div id="miniDock" class="mini-dock" role="button" tabindex="0" aria-label="Open Now Playing">
+        <div id="miniProgressLine" class="mini-progress-line"></div>
+        <img id="miniArt" class="mini-art" src="" alt="" onload="this.style.opacity='1'" onerror="this.style.opacity='0'" />
+        <div class="mini-info">
+          <div id="miniTitle" class="mini-title"></div>
+          <div class="mini-sub">The Slay Music Corp</div>
+        </div>
+        <div class="mini-controls">
+          <button id="miniPlayBtn" class="mini-btn" aria-label="Play or Pause"></button>
+          <button id="miniNextBtn" class="mini-btn" aria-label="Next Track">
+            <svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8V4zm12 0h2v16h-2V4z"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOW PLAYING VIEW (Zune / Windows 8 Media Player) -->
+    <section id="playerView" class="view player-view" aria-label="Now Playing">
+      <div class="player-topbar">
+        <div class="player-topbar-left">
+          <button id="backToStartBtn" class="metro-icon-btn" title="Back to Start" aria-label="Back to Start">
+            <svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+          </button>
+          <div>
+            <div class="player-label">now playing</div>
+            <div id="trackCounter" class="player-track-count">1 of 6</div>
+          </div>
+        </div>
+        <button id="openSettingsFromPlayer" class="metro-icon-btn" title="Settings" aria-label="Open Settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+
+      <div id="artStage" class="art-stage">
+        <div id="artGlow" class="art-glow"></div>
+        <div id="artCardWrap" class="art-card-wrap">
+          <img id="playerArt" class="art-card" src="" alt="" draggable="false" onload="this.style.opacity='1'" onerror="this.style.opacity='0'" />
+        </div>
+        <div class="swipe-hint">swipe cover to skip</div>
+      </div>
+
+      <div class="player-meta">
+        <h2 id="playerTitle" class="player-title">Select a song</h2>
+        <div class="player-artist"><span>The Slay Music Corp</span> · We Love You Ravi!</div>
+      </div>
+
+      <div class="scrubber-wrap">
+        <div id="scrubberTrack" class="scrubber-track" role="slider" aria-label="Seek audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="scrubber-rail">
+            <div id="scrubberFill" class="scrubber-fill"></div>
+            <div id="scrubberThumb" class="scrubber-thumb"></div>
+          </div>
+        </div>
+        <div class="time-row">
+          <span id="currentTimeLabel">0:00</span>
+          <span id="durationLabel">0:00</span>
+        </div>
+      </div>
+
+      <div class="transport-row">
+        <button id="shuffleBtn" class="mode-btn" title="Shuffle" aria-label="Toggle Shuffle">
+          <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+
+        <div class="transport-main">
+          <button id="prevBtn" class="metro-transport-btn" title="Previous" aria-label="Previous track">
+            <svg viewBox="0 0 24 24"><path d="M19 20L9 12l10-8v16zM5 4h2v16H5V4z"/></svg>
+          </button>
+          <button id="playBtn" class="metro-transport-btn metro-play-btn" title="Play or Pause" aria-label="Play or Pause"></button>
+          <button id="nextBtn" class="metro-transport-btn" title="Next" aria-label="Next track">
+            <svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8V4zm12 0h2v16h-2V4z"/></svg>
+          </button>
+        </div>
+
+        <button id="repeatBtn" class="mode-btn" title="Repeat" aria-label="Cycle Repeat mode">
+          <svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span class="repeat-badge">1</span>
+        </button>
+      </div>
+
+      <div id="trackStrip" class="track-strip" aria-label="Quick track switcher"></div>
+    </section>
+  </div>
+
+  <!-- SETTINGS CHARM PANEL -->
+  <div id="settingsBackdrop" class="settings-backdrop"></div>
+  <aside id="settingsPanel" class="settings-panel" aria-label="Settings">
+    <div class="settings-head">
+      <h2 class="settings-title">settings</h2>
+      <button id="closeSettingsBtn" class="metro-icon-btn" aria-label="Close Settings">
+        <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div>
+      <div class="settings-section-label">Accent Color</div>
+      <div id="swatchGrid" class="swatch-grid"></div>
+      <div id="swatchName" class="swatch-name">Zune Magenta</div>
+      <label class="custom-color-row">
+        <span>Custom hex accent</span>
+        <input id="customColorInput" type="color" value="#ec008c" aria-label="Pick custom accent color" />
+      </label>
+    </div>
+
+    <div>
+      <div class="settings-section-label">Experience</div>
+      <button id="settingsReplayBtn" class="metro-action-btn">Replay Start tile animation</button>
+    </div>
+
+    <div class="settings-footer">
+      <div><strong>The Slay Music Corp</strong></div>
+      <div>We Love You Ravi! · Ad-free player</div>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const BASE_URL = (typeof location !== 'undefined' && location.hostname.includes('github.io'))
+      ? './'
+      : 'https://slaymusic16.github.io/slay-music/';
+
+    const TRACKS = [
+      { id: 1, title: 'Ravi Mage Soulmate', file: '01-ravi-mage-soulmate.mp3', cover: 'r-mage-soulmate-01.png' },
+      { id: 2, title: 'Ape Ravi Uncle', file: '02-ape-ravi-uncle.mp3', cover: 'ravi-unc-02.png' },
+      { id: 3, title: 'Baila For Our Hero', file: '03-baila-for-our-hero.mp3', cover: 'b-for-hero-03.jpeg' },
+      { id: 4, title: 'Between The Shelves', file: '04-between-the-shelves.mp3', cover: 'b-the-shelves-04.png' },
+      { id: 5, title: 'Beyond The Library Gates', file: '05-beyond-the-library-gates.mp3', cover: 'library-gate05.png' },
+      { id: 6, title: 'Where The Courage Begins', file: '06-where-the-courage-begins.mp3', cover: 'courage06.png' }
+    ];
+
+    const ACCENTS = [
+      { name: 'Zune Magenta', hex: '#ec008c' },
+      { name: 'Metro Cyan', hex: '#00aba9' },
+      { name: 'Cobalt Blue', hex: '#0050ef' },
+      { name: 'Zune Orange', hex: '#fa6800' },
+      { name: 'Emerald', hex: '#008a00' },
+      { name: 'Crimson', hex: '#e51400' },
+      { name: 'Electric Violet', hex: '#aa00ff' },
+      { name: 'Metro Lime', hex: '#a4c400' }
+    ];
+
+    const PLAY_SVG = '<svg viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.86-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></svg>';
+    const PAUSE_SVG = '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+
+    const audio = new Audio();
+    audio.preload = 'metadata';
+
+    let currentIndex = -1;
+    let isPlaying = false;
+    let shuffleOn = false;
+    let repeatMode = 'off'; // 'off' | 'all' | 'one'
+    let isDraggingScrubber = false;
+    let currentView = 'start';
+
+    // DOM refs
+    const startView = document.getElementById('startView');
+    const playerView = document.getElementById('playerView');
+    const tileGrid = document.getElementById('tileGrid');
+    const miniDock = document.getElementById('miniDock');
+    const miniArt = document.getElementById('miniArt');
+    const miniTitle = document.getElementById('miniTitle');
+    const miniPlayBtn = document.getElementById('miniPlayBtn');
+    const miniNextBtn = document.getElementById('miniNextBtn');
+    const miniProgressLine = document.getElementById('miniProgressLine');
+
+    const playerArt = document.getElementById('playerArt');
+    const artCardWrap = document.getElementById('artCardWrap');
+    const artGlow = document.getElementById('artGlow');
+    const playerTitle = document.getElementById('playerTitle');
+    const trackCounter = document.getElementById('trackCounter');
+    const playBtn = document.getElementById('playBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const repeatBtn = document.getElementById('repeatBtn');
+    const scrubberTrack = document.getElementById('scrubberTrack');
+    const scrubberFill = document.getElementById('scrubberFill');
+    const scrubberThumb = document.getElementById('scrubberThumb');
+    const currentTimeLabel = document.getElementById('currentTimeLabel');
+    const durationLabel = document.getElementById('durationLabel');
+    const trackStrip = document.getElementById('trackStrip');
+
+    const settingsPanel = document.getElementById('settingsPanel');
+    const settingsBackdrop = document.getElementById('settingsBackdrop');
+    const swatchGrid = document.getElementById('swatchGrid');
+    const swatchName = document.getElementById('swatchName');
+    const customColorInput = document.getElementById('customColorInput');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('is-shown');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('is-shown'), 2200);
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+      const num = parseInt(full, 16);
+      return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
+    }
+
+    function applyAccent(hex, label) {
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--accent-rgb', hexToRgb(hex));
+      customColorInput.value = hex;
+      swatchName.textContent = label || hex.toUpperCase();
+      document.querySelectorAll('.swatch-btn').forEach(btn => {
+        btn.classList.toggle('is-selected', btn.dataset.hex.toLowerCase() === hex.toLowerCase());
+      });
+      try {
+        localStorage.setItem('slay_accent_hex', hex);
+        localStorage.setItem('slay_accent_name', label || hex.toUpperCase());
+      } catch (e) {}
+    }
+
+    function buildSwatches() {
+      swatchGrid.innerHTML = '';
+      ACCENTS.forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = 'swatch-btn';
+        btn.style.backgroundColor = item.hex;
+        btn.dataset.hex = item.hex;
+        btn.title = item.name;
+        btn.setAttribute('aria-label', item.name);
+        btn.addEventListener('click', () => applyAccent(item.hex, item.name));
+        swatchGrid.appendChild(btn);
+      });
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s.toString().padStart(2, '0')}`;
+    }
+
+    // Build Metro Start Tiles with Windows 8 3D tilt physics
+    function buildTiles() {
+      tileGrid.innerHTML = '';
+      TRACKS.forEach((track, idx) => {
+        const tile = document.createElement('div');
+        tile.className = 'metro-tile';
+        tile.style.setProperty('--stagger', `${idx * 55}ms`);
+        tile.dataset.index = idx;
+        tile.setAttribute('role', 'button');
+        tile.setAttribute('tabindex', '0');
+        tile.setAttribute('aria-label', `Play ${track.title}`);
+
+        tile.innerHTML = `
+          <img class="tile-img" src="${BASE_URL + track.cover}" alt="" loading="lazy" onerror="this.style.opacity='0'" />
+          <div class="tile-scrim"></div>
+          <div class="tile-accent-bar"></div>
+          <div class="tile-footer">
+            <div class="tile-title">${track.title}</div>
+            <div class="eq-bars" aria-hidden="true">
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+            </div>
+          </div>
+        `;
+
+        // Windows 8 / Phone 3D press tilt physics
+        const applyTilt = (e) => {
+          const rect = tile.getBoundingClientRect();
+          const px = (e.clientX - rect.left) / rect.width - 0.5;
+          const py = (e.clientY - rect.top) / rect.height - 0.5;
+          const rx = (-py * 12).toFixed(2);
+          const ry = (px * 12).toFixed(2);
+          tile.classList.add('is-pressed');
+          tile.style.transform = `perspective(600px) rotateX(${rx}deg) rotateY(${ry}deg) scale(0.95)`;
+        };
+
+        const resetTilt = () => {
+          tile.classList.remove('is-pressed');
+          tile.style.transform = '';
+        };
+
+        tile.addEventListener('pointerdown', applyTilt);
+        tile.addEventListener('pointermove', (e) => {
+          if (tile.classList.contains('is-pressed')) applyTilt(e);
+        });
+        tile.addEventListener('pointerup', resetTilt);
+        tile.addEventListener('pointercancel', resetTilt);
+        tile.addEventListener('pointerleave', resetTilt);
+
+        tile.addEventListener('click', () => {
+          selectTrack(idx, true);
+          openPlayerView();
+        });
+
+        tile.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectTrack(idx, true);
+            openPlayerView();
+          }
+        });
+
+        tileGrid.appendChild(tile);
+      });
+
+      triggerTileEntrance();
+    }
+
+    function triggerTileEntrance() {
+      const tiles = document.querySelectorAll('.metro-tile');
+      tiles.forEach(t => {
+        t.classList.remove('is-entered');
+        void t.offsetWidth;
+        t.classList.add('is-entered');
+      });
+    }
+
+    function buildTrackStrip() {
+      trackStrip.innerHTML = '';
+      TRACKS.forEach((track, idx) => {
+        const chip = document.createElement('button');
+        chip.className = 'strip-chip';
+        chip.dataset.index = idx;
+        chip.innerHTML = `<img src="${BASE_URL + track.cover}" alt="" /><span>${track.title}</span>`;
+        chip.addEventListener('click', () => animateTrackSwitch(idx, idx > currentIndex ? 1 : -1));
+        trackStrip.appendChild(chip);
+      });
+    }
+
+    function openPlayerView() {
+      currentView = 'player';
+      startView.classList.add('is-hidden');
+      playerView.classList.add('is-active');
+    }
+
+    function openStartView() {
+      currentView = 'start';
+      playerView.classList.remove('is-active');
+      startView.classList.remove('is-hidden');
+      updateMiniDock();
+    }
+
+    function updateActiveIndicators() {
+      document.querySelectorAll('.metro-tile').forEach((tile, idx) => {
+        tile.classList.toggle('is-active', idx === currentIndex);
+        tile.classList.toggle('is-playing', idx === currentIndex && isPlaying);
+      });
+      document.querySelectorAll('.strip-chip').forEach((chip, idx) => {
+        const active = idx === currentIndex;
+        chip.classList.toggle('is-active', active);
+        if (active) {
+          chip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+      });
+    }
+
+    function updatePlayIcons() {
+      playBtn.innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
+      miniPlayBtn.innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
+      artGlow.classList.toggle('is-playing', isPlaying);
+      updateActiveIndicators();
+    }
+
+    function updateMiniDock() {
+      const hasTrack = currentIndex >= 0;
+      miniDock.classList.toggle('is-visible', hasTrack && currentView === 'start');
+      if (hasTrack) {
+        const track = TRACKS[currentIndex];
+        miniArt.src = BASE_URL + track.cover;
+        miniTitle.textContent = track.title;
+      }
+    }
+
+    function updateMediaSession(track) {
+      if (!('mediaSession' in navigator)) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: 'The Slay Music Corp',
+          album: 'We Love You Ravi!',
+          artwork: [
+            { src: BASE_URL + track.cover, sizes: '512x512', type: 'image/png' }
+          ]
+        });
+        navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      } catch (e) {}
+    }
+
+    function updatePositionState() {
+      if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: audio.duration,
+            playbackRate: audio.playbackRate || 1,
+            position: Math.min(audio.currentTime, audio.duration)
+          });
+        } catch (e) {}
+      }
+    }
+
+    function selectTrack(index, autoplay = true) {
+      if (index < 0 || index >= TRACKS.length) return;
+      const track = TRACKS[index];
+      const changed = currentIndex !== index;
+      currentIndex = index;
+
+      playerArt.src = BASE_URL + track.cover;
+      playerTitle.textContent = track.title;
+      trackCounter.textContent = `${index + 1} of ${TRACKS.length}`;
+      miniArt.src = BASE_URL + track.cover;
+      miniTitle.textContent = track.title;
+
+      if (changed) {
+        audio.src = BASE_URL + track.file;
+        audio.currentTime = 0;
+        scrubberFill.style.width = '0%';
+        scrubberThumb.style.left = '0%';
+        miniProgressLine.style.width = '0%';
+        currentTimeLabel.textContent = '0:00';
+        durationLabel.textContent = '0:00';
+      }
+
+      updateActiveIndicators();
+      updateMiniDock();
+      updateMediaSession(track);
+
+      if (autoplay) {
+        audio.play().then(() => {
+          isPlaying = true;
+          updatePlayIcons();
+          updateMediaSession(track);
+        }).catch(() => {
+          isPlaying = false;
+          updatePlayIcons();
+        });
+      }
+    }
+
+    function togglePlay() {
+      if (currentIndex === -1) {
+        selectTrack(0, true);
+        return;
+      }
+      if (audio.paused) {
+        audio.play().then(() => {
+          isPlaying = true;
+          updatePlayIcons();
+          updateMediaSession(TRACKS[currentIndex]);
+        }).catch(() => {});
+      } else {
+        audio.pause();
+        isPlaying = false;
+        updatePlayIcons();
+        updateMediaSession(TRACKS[currentIndex]);
+      }
+    }
+
+    function getNextIndex(step = 1) {
+      if (TRACKS.length === 0) return 0;
+      if (shuffleOn && TRACKS.length > 1) {
+        let next = currentIndex;
+        while (next === currentIndex) {
+          next = Math.floor(Math.random() * TRACKS.length);
+        }
+        return next;
+      }
+      return (currentIndex + step + TRACKS.length) % TRACKS.length;
+    }
+
+    function animateTrackSwitch(nextIdx, direction = 1) {
+      artCardWrap.style.transition = 'transform 0.2s cubic-bezier(0.7, 0, 0.84, 0), opacity 0.18s ease';
+      artCardWrap.style.transform = `translate3d(${-direction * 48}px, 0, 0) scale(0.94)`;
+      artCardWrap.style.opacity = '0';
+
+      setTimeout(() => {
+        selectTrack(nextIdx, true);
+        artCardWrap.style.transition = 'none';
+        artCardWrap.style.transform = `translate3d(${direction * 54}px, 0, 0) scale(0.95)`;
+        void artCardWrap.offsetWidth;
+        artCardWrap.style.transition = 'transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease';
+        artCardWrap.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        artCardWrap.style.opacity = '1';
+      }, 170);
+    }
+
+    function nextTrack() {
+      const nextIdx = getNextIndex(1);
+      animateTrackSwitch(nextIdx, 1);
+    }
+
+    function prevTrack() {
+      if (audio.currentTime > 3) {
+        audio.currentTime = 0;
+        return;
+      }
+      const prevIdx = getNextIndex(-1);
+      animateTrackSwitch(prevIdx, -1);
+    }
+
+    // Audio Events
+    audio.addEventListener('timeupdate', () => {
+      if (isDraggingScrubber || !isFinite(audio.duration) || audio.duration <= 0) return;
+      const pct = (audio.currentTime / audio.duration) * 100;
+      scrubberFill.style.width = `${pct}%`;
+      scrubberThumb.style.left = `${pct}%`;
+      miniProgressLine.style.width = `${pct}%`;
+      currentTimeLabel.textContent = formatTime(audio.currentTime);
+      scrubberTrack.setAttribute('aria-valuenow', Math.round(pct));
+    });
+
+    audio.addEventListener('loadedmetadata', () => {
+      durationLabel.textContent = formatTime(audio.duration);
+      updatePositionState();
+    });
+
+    audio.addEventListener('ended', () => {
+      if (repeatMode === 'one') {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+        return;
+      }
+      if (!shuffleOn && repeatMode === 'off' && currentIndex === TRACKS.length - 1) {
+        isPlaying = false;
+        updatePlayIcons();
+        return;
+      }
+      nextTrack();
+    });
+
+    audio.addEventListener('play', () => {
+      isPlaying = true;
+      updatePlayIcons();
+      updatePositionState();
+    });
+
+    audio.addEventListener('pause', () => {
+      isPlaying = false;
+      updatePlayIcons();
+      updatePositionState();
+    });
+
+    // Scrubber Drag Physics
+    function seekFromPointer(clientX) {
+      const rect = scrubberTrack.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const pct = ratio * 100;
+      scrubberFill.style.width = `${pct}%`;
+      scrubberThumb.style.left = `${pct}%`;
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        const targetTime = ratio * audio.duration;
+        currentTimeLabel.textContent = formatTime(targetTime);
+        return targetTime;
+      }
+      return 0;
+    }
+
+    scrubberTrack.addEventListener('pointerdown', (e) => {
+      isDraggingScrubber = true;
+      scrubberTrack.classList.add('is-dragging');
+      scrubberTrack.setPointerCapture(e.pointerId);
+      seekFromPointer(e.clientX);
+    });
+
+    scrubberTrack.addEventListener('pointermove', (e) => {
+      if (!isDraggingScrubber) return;
+      seekFromPointer(e.clientX);
+    });
+
+    scrubberTrack.addEventListener('pointerup', (e) => {
+      if (!isDraggingScrubber) return;
+      const targetTime = seekFromPointer(e.clientX);
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = targetTime;
+        updatePositionState();
+      }
+      isDraggingScrubber = false;
+      scrubberTrack.classList.remove('is-dragging');
+    });
+
+    // Swipe-on-Cover Gesture Physics (Windows 8 style song navigation)
+    let swipeStartX = 0;
+    let swipeDeltaX = 0;
+    let isSwipingArt = false;
+
+    artCardWrap.addEventListener('pointerdown', (e) => {
+      isSwipingArt = true;
+      swipeStartX = e.clientX;
+      swipeDeltaX = 0;
+      artCardWrap.style.transition = 'none';
+      artCardWrap.setPointerCapture(e.pointerId);
+    });
+
+    artCardWrap.addEventListener('pointermove', (e) => {
+      if (!isSwipingArt) return;
+      swipeDeltaX = e.clientX - swipeStartX;
+      const rot = (swipeDeltaX * 0.03).toFixed(2);
+      const scale = Math.max(0.92, 1 - Math.abs(swipeDeltaX) / 1400);
+      artCardWrap.style.transform = `translate3d(${swipeDeltaX}px, 0, 0) rotate(${rot}deg) scale(${scale})`;
+    });
+
+    function endArtSwipe() {
+      if (!isSwipingArt) return;
+      isSwipingArt = false;
+      if (swipeDeltaX < -65) {
+        nextTrack();
+      } else if (swipeDeltaX > 65) {
+        prevTrack();
+      } else {
+        artCardWrap.style.transition = 'transform 0.36s cubic-bezier(0.16, 1, 0.3, 1)';
+        artCardWrap.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
+      }
+    }
+
+    artCardWrap.addEventListener('pointerup', endArtSwipe);
+    artCardWrap.addEventListener('pointercancel', endArtSwipe);
+
+    // Shuffle & Repeat
+    shuffleBtn.addEventListener('click', () => {
+      shuffleOn = !shuffleOn;
+      shuffleBtn.classList.toggle('is-on', shuffleOn);
+      showToast(shuffleOn ? 'Shuffle on' : 'Shuffle off');
+    });
+
+    repeatBtn.addEventListener('click', () => {
+      if (repeatMode === 'off') {
+        repeatMode = 'all';
+        repeatBtn.classList.add('is-on');
+        repeatBtn.classList.remove('is-repeat-one');
+        showToast('Repeat all');
+      } else if (repeatMode === 'all') {
+        repeatMode = 'one';
+        repeatBtn.classList.add('is-on', 'is-repeat-one');
+        showToast('Repeat one');
+      } else {
+        repeatMode = 'off';
+        repeatBtn.classList.remove('is-on', 'is-repeat-one');
+        showToast('Repeat off');
+      }
+    });
+
+    // Lock-screen MediaSession handlers
+    if ('mediaSession' in navigator) {
+      const actions = [
+        ['play', () => togglePlay()],
+        ['pause', () => togglePlay()],
+        ['previoustrack', () => prevTrack()],
+        ['nexttrack', () => nextTrack()],
+        ['seekto', (details) => {
+          if (details.seekTime != null && isFinite(audio.duration)) {
+            audio.currentTime = details.seekTime;
+            updatePositionState();
+          }
+        }],
+        ['seekbackward', (details) => {
+          audio.currentTime = Math.max(0, audio.currentTime - (details.seekOffset || 10));
+          updatePositionState();
+        }],
+        ['seekforward', (details) => {
+          if (isFinite(audio.duration)) {
+            audio.currentTime = Math.min(audio.duration, audio.currentTime + (details.seekOffset || 10));
+            updatePositionState();
+          }
+        }]
+      ];
+      actions.forEach(([action, handler]) => {
+        try { navigator.mediaSession.setActionHandler(action, handler); } catch (e) {}
+      });
+    }
+
+    // Navigation & Settings Wiring
+    playBtn.addEventListener('click', togglePlay);
+    prevBtn.addEventListener('click', prevTrack);
+    nextBtn.addEventListener('click', nextTrack);
+    backToStartBtn.addEventListener('click', openStartView);
+
+    miniDock.addEventListener('click', (e) => {
+      if (e.target.closest('.mini-controls')) return;
+      openPlayerView();
+    });
+    miniPlayBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePlay();
+    });
+    miniNextBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      nextTrack();
+    });
+
+    function openSettings() {
+      settingsBackdrop.classList.add('is-open');
+      settingsPanel.classList.add('is-open');
+    }
+
+    function closeSettings() {
+      settingsBackdrop.classList.remove('is-open');
+      settingsPanel.classList.remove('is-open');
+    }
+
+    document.getElementById('openSettingsFromStart').addEventListener('click', openSettings);
+    document.getElementById('openSettingsFromPlayer').addEventListener('click', openSettings);
+    document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
+    settingsBackdrop.addEventListener('click', closeSettings);
+
+    customColorInput.addEventListener('input', (e) => {
+      applyAccent(e.target.value, 'Custom');
+    });
+
+    document.getElementById('replayAnimBtn').addEventListener('click', triggerTileEntrance);
+    document.getElementById('settingsReplayBtn').addEventListener('click', () => {
+      closeSettings();
+      if (currentView !== 'start') openStartView();
+      setTimeout(triggerTileEntrance, 180);
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && settingsPanel.classList.contains('is-open')) {
+        closeSettings();
+      } else if (e.key === ' ' && currentView === 'player') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'ArrowRight' && currentView === 'player') {
+        nextTrack();
+      } else if (e.key === 'ArrowLeft' && currentView === 'player') {
+        prevTrack();
+      }
+    });
+
+    // Init
+    buildSwatches();
+    buildTiles();
+    buildTrackStrip();
+    updatePlayIcons();
+
+    try {
+      const savedHex = localStorage.getItem('slay_accent_hex');
+      const savedName = localStorage.getItem('slay_accent_name');
+      if (savedHex) applyAccent(savedHex, savedName);
+      else applyAccent(ACCENTS[0].hex, ACCENTS[0].name);
+    } catch (e) {
+      applyAccent(ACCENTS[0].hex, ACCENTS[0].name);
+    }
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
